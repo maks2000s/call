@@ -1,0 +1,2696 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#e4e7e0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Call — звонки</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js"></script>
+    <style>
+        :root {
+            --bg: #d8ded6;
+            --bg-soft: #e4e9e2;
+            --card: #f3f1ea;
+            --ink: #2c332c;
+            --muted: #6d766d;
+            --line: #c9d0c4;
+            --accent: #5b7a62;
+            --accent-soft: #d7e3d8;
+            --lamp: #c2a06a;
+            --danger: #b85c5c;
+            --warn: #b8860b;
+            --ok: #4f7a58;
+            --shadow: 0 18px 40px rgba(55, 62, 52, 0.18);
+            --radius: 18px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        /* Убрать синее выделение при тапе на телефоне */
+        html, body {
+            -webkit-tap-highlight-color: transparent;
+        }
+        button,
+        .btn,
+        .call-btn,
+        .control-btn,
+        .incoming-action,
+        summary,
+        a {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            outline: none;
+        }
+        button:focus,
+        button:focus-visible,
+        .btn:focus,
+        .btn:focus-visible,
+        .call-btn:focus,
+        .call-btn:focus-visible,
+        .control-btn:focus,
+        .control-btn:focus-visible,
+        .incoming-action:focus,
+        .incoming-action:focus-visible {
+            outline: none;
+            box-shadow: none;
+        }
+
+        body {
+            font-family: 'Nunito', Georgia, serif;
+            color: var(--ink);
+            min-height: 100vh;
+            min-height: 100dvh;
+            background:
+                radial-gradient(ellipse 80% 50% at 20% 0%, rgba(194, 160, 106, 0.22), transparent 55%),
+                radial-gradient(ellipse 70% 45% at 90% 100%, rgba(91, 122, 98, 0.18), transparent 50%),
+                linear-gradient(165deg, var(--bg-soft), var(--bg));
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            padding-bottom: max(20px, env(safe-area-inset-bottom));
+        }
+
+        .bg-orb {
+            position: fixed;
+            width: 220px;
+            height: 220px;
+            border-radius: 50%;
+            filter: blur(48px);
+            opacity: 0.28;
+            pointer-events: none;
+            z-index: 0;
+            animation: float 14s ease-in-out infinite;
+        }
+        .bg-orb.a { top: 6%; left: 8%; background: #c2a06a; }
+        .bg-orb.b { bottom: 8%; right: 6%; background: #5b7a62; animation-delay: -5s; }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-14px); }
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 440px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 28px 24px;
+            box-shadow: var(--shadow);
+            animation: rise 0.5s ease;
+        }
+
+        @keyframes rise {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: none; }
+        }
+
+        .brand { text-align: center; margin-bottom: 22px; }
+        .brand-mark {
+            font-family: 'Fraunces', Georgia, serif;
+            font-size: 36px;
+            font-weight: 700;
+            color: var(--accent);
+            letter-spacing: -0.02em;
+        }
+        .brand-sub {
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .hidden { display: none !important; }
+
+        #login { text-align: center; }
+
+        #login input {
+            width: 100%;
+            padding: 15px 16px;
+            font-size: 16px;
+            font-family: inherit;
+            color: var(--ink);
+            background: #fffef9;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            margin-bottom: 12px;
+            outline: none;
+        }
+        #login input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(91, 122, 98, 0.18);
+        }
+        #login input::placeholder { color: #9aa398; }
+
+        .btn {
+            width: 100%;
+            padding: 14px 18px;
+            font-size: 15px;
+            font-weight: 700;
+            font-family: inherit;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: transform .15s, box-shadow .2s;
+        }
+        .btn:hover { transform: translateY(-1px); }
+        .btn-primary {
+            background: var(--accent);
+            color: #f7faf5;
+            box-shadow: 0 8px 20px rgba(91, 122, 98, 0.28);
+        }
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+        .btn-secondary {
+            background: var(--accent-soft);
+            color: var(--ink);
+            border: 1px solid var(--line);
+        }
+        .btn-small { width: auto; padding: 8px 14px; font-size: 13px; }
+
+        #connection-status {
+            margin-top: 14px;
+            font-size: 13px;
+            color: var(--muted);
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: #fffef9;
+            border: 1px solid var(--line);
+        }
+        #connection-status.connected { color: var(--ok); }
+        #connection-status.error { color: var(--danger); }
+        #connection-status.connecting { color: var(--warn); }
+
+        #app-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--line);
+        }
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--muted);
+            font-size: 14px;
+        }
+        .avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-weight: 700;
+            font-size: 16px;
+            color: #fff;
+            background: linear-gradient(145deg, var(--accent), #7a9478);
+            box-shadow: inset 0 -2px 0 rgba(0,0,0,0.08);
+        }
+        #current-username { color: var(--ink); font-weight: 700; }
+
+        .mic-indicator {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .mic-indicator.on { background: var(--ok); box-shadow: 0 0 0 4px rgba(79,122,88,0.18); animation: pulse 1.4s infinite; }
+        .mic-indicator.off { background: var(--danger); }
+
+        #call-status {
+            text-align: center;
+            padding: 14px 16px;
+            border-radius: 14px;
+            margin-bottom: 14px;
+            font-weight: 700;
+            font-size: 15px;
+            border: 1px solid transparent;
+        }
+        .status-idle { background: #eef3ee; color: var(--accent); border-color: var(--line); }
+        .status-calling { background: #f7efd8; color: #8a6a12; border-color: #e6d7a8; animation: pulse 1.4s infinite; }
+        .status-talking { background: var(--accent-soft); color: var(--ok); border-color: #b7cbb8; }
+        .status-ended { background: #f5e4e4; color: var(--danger); border-color: #e0bcbc; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.75; }
+        }
+
+        .vpn-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--muted);
+            cursor: pointer;
+            margin-bottom: 8px;
+        }
+        .vpn-warning {
+            display: none;
+            margin-bottom: 12px;
+            padding: 10px 12px;
+            background: #f7efd8;
+            border: 1px solid #e6d7a8;
+            border-radius: 12px;
+            font-size: 12px;
+            color: #7a6418;
+            line-height: 1.45;
+        }
+
+        .ice-debug {
+            margin: 10px 0 14px;
+            padding: 12px 14px;
+            background: #2c332c;
+            border-radius: 12px;
+            font-size: 12px;
+            color: #d8e0d6;
+            line-height: 1.65;
+        }
+        .ice-debug-title { font-weight: 700; margin-bottom: 6px; color: #c2a06a; }
+        .ice-debug-ok { color: #9dcf9f; }
+        .ice-debug-warn { color: #e6c36a; }
+        .ice-debug-err { color: #e8a0a0; }
+
+        details.debug-fold {
+            margin-bottom: 12px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+        details.debug-fold summary { cursor: pointer; user-select: none; }
+
+        .section-title {
+            margin: 8px 0 10px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+
+        #users-list {
+            list-style: none;
+            max-height: 280px;
+            overflow-y: auto;
+            margin-bottom: 8px;
+        }
+        #users-list li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 14px;
+            margin: 8px 0;
+            background: #fffef9;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            transition: border-color .2s, background .2s;
+        }
+        #users-list li:hover {
+            border-color: var(--accent);
+            background: var(--accent-soft);
+        }
+        .user-name { font-weight: 700; color: var(--ink); }
+        .call-btn {
+            padding: 8px 16px;
+            background: var(--accent);
+            color: #f7faf5;
+            border: none;
+            border-radius: 999px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 700;
+            font-family: inherit;
+        }
+        .call-btn:hover { filter: brightness(1.05); }
+        .call-btn:disabled,
+        .call-btn.busy {
+            background: #b7bbb4;
+            color: #f3f1ea;
+            cursor: not-allowed;
+            filter: none;
+        }
+        .user-busy-tag {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--muted);
+            margin-left: 6px;
+        }
+        .empty-users {
+            text-align: center;
+            color: var(--muted);
+            padding: 28px 12px;
+            font-size: 14px;
+            border: 1px dashed var(--line);
+            border-radius: 14px;
+            background: #fffef9;
+        }
+
+        .call-panel {
+            margin: 14px 0 6px;
+            padding: 20px 16px 16px;
+            border-radius: 18px;
+            background:
+                radial-gradient(420px 140px at 50% 0%, rgba(194, 160, 106, 0.2), transparent 65%),
+                #fffef9;
+            border: 1px solid var(--line);
+            text-align: center;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.7);
+        }
+        .call-peer {
+            font-family: 'Fraunces', Georgia, serif;
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--ink);
+            margin-bottom: 4px;
+        }
+        .call-timer {
+            color: var(--muted);
+            font-size: 14px;
+            margin-bottom: 16px;
+            font-variant-numeric: tabular-nums;
+        }
+        .call-actions {
+            display: flex;
+            justify-content: center;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .control-btn {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background: #f3f1ea;
+            color: var(--ink);
+            font-size: 22px;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            transition: transform .15s, background .2s;
+            font-family: inherit;
+            box-shadow: 0 4px 10px rgba(55,62,52,0.08);
+        }
+        .control-btn:hover { transform: scale(1.04); }
+        .control-btn.muted {
+            background: #f0dede;
+            border-color: #d9a7a7;
+            color: var(--danger);
+        }
+        .control-btn.end {
+            background: var(--danger);
+            border-color: transparent;
+            color: white;
+            width: 72px;
+            height: 72px;
+        }
+        .control-btn.pip-on {
+            background: var(--accent-soft);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        .control-label {
+            display: block;
+            margin-top: 8px;
+            font-size: 11px;
+            color: var(--muted);
+            font-weight: 700;
+        }
+        .control-wrap { display: flex; flex-direction: column; align-items: center; }
+
+        #pip-video {
+            position: fixed;
+            width: 160px;
+            height: 100px;
+            opacity: 0.01;
+            pointer-events: none;
+            bottom: 0;
+            left: 0;
+        }
+
+        #unmute-btn {
+            margin: 10px 0;
+            width: 100%;
+            background: #f7efd8;
+            color: #7a6418;
+            border: 1px solid #e6d7a8;
+            border-radius: 12px;
+            padding: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+        }
+
+        .bg-note {
+            margin-top: 12px;
+            font-size: 12px;
+            color: var(--muted);
+            text-align: center;
+            line-height: 1.45;
+        }
+
+        /* Входящий звонок — полноэкранный телефонный экран */
+        .incoming-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: stretch;
+            justify-content: center;
+            padding: max(28px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
+            background:
+                radial-gradient(ellipse 90% 55% at 50% 18%, rgba(194, 160, 106, 0.35), transparent 58%),
+                radial-gradient(ellipse 70% 45% at 50% 100%, rgba(91, 122, 98, 0.28), transparent 55%),
+                linear-gradient(165deg, #2a322c 0%, #3d4a3f 45%, #2c332c 100%);
+            animation: fadeIn .28s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .incoming-card {
+            width: 100%;
+            max-width: 420px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            animation: popIn .4s cubic-bezier(.22, 1, .36, 1);
+        }
+        @keyframes popIn {
+            from { opacity: 0; transform: translateY(28px) scale(.97); }
+            to { opacity: 1; transform: none; }
+        }
+        .incoming-badge {
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: .14em;
+            text-transform: uppercase;
+            color: rgba(243, 241, 234, 0.62);
+            margin-bottom: 36px;
+            margin-top: 12px;
+        }
+        .incoming-avatar-wrap {
+            position: relative;
+            width: 132px;
+            height: 132px;
+            margin: 0 auto 22px;
+        }
+        .incoming-ring {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 2px solid rgba(243, 241, 234, 0.28);
+            animation: ringPulse 2s ease-out infinite;
+        }
+        .incoming-ring.r2 { animation-delay: .55s; }
+        .incoming-ring.r3 { animation-delay: 1.1s; }
+        @keyframes ringPulse {
+            0% { transform: scale(.72); opacity: .7; }
+            100% { transform: scale(1.55); opacity: 0; }
+        }
+        .incoming-avatar {
+            position: relative;
+            z-index: 1;
+            width: 132px;
+            height: 132px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-family: 'Fraunces', Georgia, serif;
+            font-size: 54px;
+            font-weight: 700;
+            color: #fffef9;
+            background: linear-gradient(145deg, #6f9176, #4e6b55);
+            border: 3px solid rgba(255, 254, 249, 0.35);
+            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+        }
+        .incoming-name {
+            font-family: 'Fraunces', Georgia, serif;
+            font-size: 34px;
+            font-weight: 700;
+            color: #f3f1ea;
+            margin-bottom: 8px;
+            letter-spacing: -0.02em;
+        }
+        .incoming-text {
+            color: rgba(243, 241, 234, 0.72);
+            font-size: 16px;
+            margin-bottom: auto;
+            padding-bottom: 40px;
+        }
+        .incoming-actions {
+            display: flex;
+            gap: 48px;
+            align-items: flex-start;
+            justify-content: center;
+            width: 100%;
+            margin-top: auto;
+            padding-top: 24px;
+        }
+        .incoming-action {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            color: rgba(243, 241, 234, 0.85);
+            font-size: 13px;
+            font-weight: 700;
+            padding: 0;
+        }
+        .incoming-action .circle {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-size: 28px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+            transition: transform .15s ease;
+        }
+        .incoming-action:active .circle { transform: scale(.94); }
+        .incoming-action.decline .circle {
+            background: linear-gradient(145deg, #c66a6a, #9e4545);
+            color: #fff;
+        }
+        .incoming-action.accept .circle {
+            background: linear-gradient(145deg, #6fad78, #3f7a4c);
+            color: #fff;
+            animation: acceptGlow 1.6s ease-in-out infinite;
+        }
+        @keyframes acceptGlow {
+            0%, 100% { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28), 0 0 0 0 rgba(111, 173, 120, 0.45); }
+            50% { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28), 0 0 0 12px rgba(111, 173, 120, 0); }
+        }
+
+        #users-list::-webkit-scrollbar { width: 5px; }
+        #users-list::-webkit-scrollbar-thumb {
+            background: #a9b6a8;
+            border-radius: 10px;
+        }
+
+        @media (max-width: 420px) {
+            .container { padding: 22px 16px; border-radius: 16px; }
+            .brand-mark { font-size: 30px; }
+            .control-btn { width: 58px; height: 58px; }
+            .control-btn.end { width: 66px; height: 66px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-orb a"></div>
+    <div class="bg-orb b"></div>
+
+    <div class="container">
+        <div class="brand">
+            <div class="brand-mark">Call</div>
+            <div class="brand-sub">Голосовые звонки</div>
+        </div>
+
+        <div id="login">
+            <input
+                type="text"
+                id="username-input"
+                placeholder="Ваше имя"
+                maxlength="20"
+                autocomplete="off"
+                onkeypress="if(event.key==='Enter') register()"
+            >
+            <button class="btn btn-primary" onclick="register()">Войти</button>
+            <div id="connection-status" class="connecting">Подключение к серверу...</div>
+        </div>
+
+        <div id="app" class="hidden">
+            <div id="app-header">
+                <span class="user-info">
+                    <span class="avatar" id="user-avatar">?</span>
+                    <span>
+                        <span class="mic-indicator off" id="mic-indicator"></span>
+                        Вы: <strong id="current-username"></strong>
+                    </span>
+                </span>
+                <button class="btn btn-secondary btn-small" onclick="logout()">Выйти</button>
+            </div>
+
+            <div id="call-status" class="status-idle">Ожидание звонка</div>
+
+            <div id="call-panel" class="call-panel hidden">
+                <div class="call-peer" id="call-peer-name">—</div>
+                <div class="call-timer" id="call-timer">00:00</div>
+                <div class="call-actions">
+                    <div class="control-wrap">
+                        <button type="button" class="control-btn" id="mic-toggle-btn" onclick="toggleMic()" title="Микрофон">🎤</button>
+                        <span class="control-label" id="mic-toggle-label">Микрофон</span>
+                    </div>
+                    <div class="control-wrap">
+                        <button type="button" class="control-btn" id="pip-toggle-btn" onclick="toggleMiniWindow()" title="Мини-окно">🗗</button>
+                        <span class="control-label" id="pip-toggle-label">Мини-окно</span>
+                    </div>
+                    <div class="control-wrap">
+                        <button type="button" class="control-btn end" onclick="endCall()" title="Завершить">📵</button>
+                        <span class="control-label">Сбросить</span>
+                    </div>
+                </div>
+                <div class="bg-note">
+                    Нажмите на мини-окно, чтобы продолжать звонок вне браузера.
+                </div>
+            </div>
+
+            <video id="pip-video" playsinline muted autoplay></video>
+
+            <button id="unmute-btn" class="hidden" onclick="forcePlayAudio()">
+                Включить звук собеседника
+            </button>
+
+            <label class="vpn-toggle">
+                <input type="checkbox" id="vpn-mode" onchange="updateVpnWarning()">
+                Включён VPN на устройстве
+            </label>
+            <div id="vpn-warning" class="vpn-warning">
+                Галочка включает режим только TURN. Cloudflare/ngrok — не VPN.
+                Если VPN выключен — снимите галочку.
+            </div>
+
+            <details class="debug-fold">
+                <summary>Диагностика соединения</summary>
+                <div id="ice-debug" class="ice-debug hidden">
+                    <div class="ice-debug-title">Диагностика</div>
+                    <div id="ice-debug-mode">Режим: —</div>
+                    <div id="ice-debug-candidates">Кандидаты: host 0, srflx 0, relay 0</div>
+                    <div id="ice-debug-state">ICE: —</div>
+                    <div id="ice-debug-conn">Соединение: —</div>
+                    <div id="ice-debug-audio">Звук: —</div>
+                </div>
+            </details>
+
+            <audio id="remote-audio" autoplay playsinline></audio>
+
+            <div class="section-title">Онлайн</div>
+            <ul id="users-list">
+                <li class="empty-users">Загрузка...</li>
+            </ul>
+        </div>
+    </div>
+
+    <div id="incoming-overlay" class="incoming-overlay hidden">
+        <div class="incoming-card">
+            <div class="incoming-badge">Входящий звонок</div>
+            <div class="incoming-avatar-wrap">
+                <span class="incoming-ring"></span>
+                <span class="incoming-ring r2"></span>
+                <span class="incoming-ring r3"></span>
+                <div class="incoming-avatar" id="incoming-avatar">?</div>
+            </div>
+            <div class="incoming-name" id="incoming-name">—</div>
+            <div class="incoming-text">хочет поговорить с вами</div>
+            <div class="incoming-actions">
+                <button type="button" class="incoming-action decline" onclick="declineIncomingCall()">
+                    <span class="circle">📵</span>
+                    Отклонить
+                </button>
+                <button type="button" class="incoming-action accept" onclick="acceptIncomingCall()">
+                    <span class="circle">📞</span>
+                    Ответить
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let serverUrl;
+        const currentHost = window.location.hostname;
+        const isNgrok = currentHost.includes('ngrok.io') ||
+                       currentHost.includes('ngrok-free.app') ||
+                       currentHost.includes('ngrok-free.dev') ||
+                       currentHost.includes('ngrok.app') ||
+                       currentHost.includes('trycloudflare.com') ||
+                       currentHost.includes('localtunnel.me') ||
+                       (currentHost !== 'localhost' && currentHost !== '127.0.0.1');
+
+        if (isNgrok) {
+            serverUrl = window.location.protocol + '//' + window.location.host;
+            console.log('Туннель:', serverUrl);
+        } else {
+            serverUrl = 'http://localhost:5000';
+            console.log('Локально:', serverUrl);
+        }
+
+        const socket = io(serverUrl, {
+            transports: ['polling', 'websocket'],
+            withCredentials: true,
+            reconnection: true,
+            reconnectionAttempts: 20,
+            reconnectionDelay: 1000
+        });
+
+        let username = '';
+        let currentRoom = null;
+        let isInCall = false;
+        let isCaller = false;
+        let targetUser = null;
+        let peerConnection = null;
+        let localStream = null;
+        let remoteStream = null;
+        let audioElement = null;
+        let hasUserInteracted = false;
+        let pendingIceCandidates = [];
+        let useRelayOnly = false;
+        let iceRetryDone = false;
+        let isMicMuted = false;
+        let wakeLock = null;
+        let callStartedAt = null;
+        let callTimerId = null;
+        let disconnectGraceTimer = null;
+        let autoLoginPending = false;
+        let pipWindow = null;
+        let pipCanvas = null;
+        let pipAnimId = null;
+        let pipMode = null; // 'document' | 'video' | null
+        let pipDesired = false;
+        let pipRestoreTimer = null;
+        let pipLostResumeTimer = null;
+        let wasBackgrounded = false;
+        let resumeInProgress = false;
+        let resumeDebounceTimer = null;
+        let pendingIncoming = null;
+        let waitingForResumeOffer = false;
+        let micWatchTimer = null;
+        let lastOutboundAudioBytes = 0;
+        let outboundAudioStuck = 0;
+        const SESSION_KEY = 'call_username';
+        const CALL_SESSION_KEY = 'active_call_session';
+        let pendingHangup = null;
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+        function saveCallSession() {
+            try {
+                if (!username && !targetUser && !currentRoom) return;
+                sessionStorage.setItem(CALL_SESSION_KEY, JSON.stringify({
+                    me: username || getSavedUsername(),
+                    peer: targetUser,
+                    room: currentRoom,
+                }));
+            } catch (_) {}
+        }
+
+        function loadCallSession() {
+            try {
+                const raw = sessionStorage.getItem(CALL_SESSION_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function clearCallSession() {
+            try { sessionStorage.removeItem(CALL_SESSION_KEY); } catch (_) {}
+        }
+
+        function sendEndCallToServer(payload) {
+            // 1) Socket.IO
+            try {
+                if (socket.connected) {
+                    socket.emit('end_call', payload);
+                } else {
+                    pendingHangup = payload;
+                }
+            } catch (err) {
+                console.warn('end_call socket:', err);
+                pendingHangup = payload;
+            }
+
+            // 2) HTTP fallback — надёжнее после фона / блокировки
+            try {
+                const body = JSON.stringify(payload);
+                if (navigator.sendBeacon) {
+                    const blob = new Blob([body], { type: 'application/json' });
+                    navigator.sendBeacon(`${serverUrl}/api/end-call`, blob);
+                }
+                fetch(`${serverUrl}/api/end-call`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body,
+                    keepalive: true,
+                }).catch((err) => console.warn('end_call http:', err));
+            } catch (err) {
+                console.warn('end_call fallback:', err);
+            }
+        }
+
+        function flushPendingHangup() {
+            if (!pendingHangup) return;
+            const payload = pendingHangup;
+            pendingHangup = null;
+            try {
+                socket.emit('end_call', payload);
+            } catch (_) {}
+            try {
+                fetch(`${serverUrl}/api/end-call`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    keepalive: true,
+                }).catch(() => {});
+            } catch (_) {}
+        }
+
+        function getSavedUsername() {
+            try {
+                return (localStorage.getItem(SESSION_KEY) || '').trim();
+            } catch (_) {
+                return '';
+            }
+        }
+
+        function saveUsername(name) {
+            try {
+                localStorage.setItem(SESSION_KEY, name);
+            } catch (_) {}
+        }
+
+        function clearSavedUsername() {
+            try {
+                localStorage.removeItem(SESSION_KEY);
+            } catch (_) {}
+        }
+
+        function tryAutoLogin() {
+            const saved = getSavedUsername();
+            if (!saved || !socket.connected) return false;
+            username = saved;
+            autoLoginPending = true;
+            const statusEl = document.getElementById('connection-status');
+            if (statusEl) {
+                statusEl.textContent = `Вход как ${saved}...`;
+                statusEl.className = 'connecting';
+            }
+            const input = document.getElementById('username-input');
+            if (input) input.value = saved;
+            socket.emit('register', { username: saved });
+            return true;
+        }
+        const iceStats = {
+            host: 0, srflx: 0, relay: 0,
+            iceState: 'ожидание',
+            connState: 'ожидание',
+            audio: 'ожидание',
+        };
+
+        socket.on('connect', () => {
+            const statusEl = document.getElementById('connection-status');
+            statusEl.textContent = 'Подключено к серверу';
+            statusEl.className = 'connected';
+            if (!document.getElementById('app').classList.contains('hidden')) {
+                if (username) socket.emit('register', { username });
+            } else {
+                tryAutoLogin();
+            }
+            // Если сброс был при мёртвом сокете — дошлём после reconnect
+            setTimeout(() => flushPendingHangup(), 400);
+        });
+
+        socket.on('connect_error', (error) => {
+            const statusEl = document.getElementById('connection-status');
+            statusEl.textContent = 'Ошибка подключения: ' + error.message;
+            statusEl.className = 'error';
+        });
+
+        socket.on('disconnect', () => {
+            const statusEl = document.getElementById('connection-status');
+            statusEl.textContent = 'Потеря соединения. Переподключение...';
+            statusEl.className = 'error';
+            // Не рвём WebRTC при кратком дисконнекте сигнализации
+        });
+
+        socket.on('registration_success', (data) => {
+            username = data.username;
+            saveUsername(username);
+            autoLoginPending = false;
+            document.getElementById('login').classList.add('hidden');
+            document.getElementById('app').classList.remove('hidden');
+            document.getElementById('current-username').textContent = data.username;
+            document.getElementById('user-avatar').textContent = (data.username || '?').charAt(0).toUpperCase();
+            if (!isInCall) {
+                updateStatus('idle', 'Ожидание звонка');
+            }
+            document.getElementById('vpn-mode').checked = false;
+            updateVpnWarning();
+        });
+
+        socket.on('registration_failed', (data) => {
+            autoLoginPending = false;
+            clearSavedUsername();
+            document.getElementById('login').classList.remove('hidden');
+            document.getElementById('app').classList.add('hidden');
+            alert(data.error || 'Не удалось войти');
+        });
+
+        let busyUsers = new Set();
+
+        socket.on('user_list', (data) => {
+            const list = document.getElementById('users-list');
+            list.innerHTML = '';
+
+            const users = Array.isArray(data) ? data : (data && data.users) || [];
+            busyUsers = new Set(Array.isArray(data) ? [] : ((data && data.busy) || []));
+
+            if (!users || users.length === 0) {
+                list.innerHTML = '<li class="empty-users">Никого нет онлайн</li>';
+                return;
+            }
+
+            let hasOtherUsers = false;
+            users.forEach(user => {
+                if (user === username) return;
+                hasOtherUsers = true;
+                const isBusy = busyUsers.has(user);
+                const li = document.createElement('li');
+                if (isBusy) {
+                    li.innerHTML = `
+                        <span class="user-name">${user}<span class="user-busy-tag">занят</span></span>
+                        <button class="call-btn busy" disabled type="button">Занят</button>
+                    `;
+                } else {
+                    li.innerHTML = `
+                        <span class="user-name">${user}</span>
+                        <button class="call-btn" type="button" onclick="startCall('${user}')">Позвонить</button>
+                    `;
+                }
+                list.appendChild(li);
+            });
+
+            if (!hasOtherUsers) {
+                list.innerHTML = '<li class="empty-users">Пока вы одни. Дождитесь друга.</li>';
+            }
+        });
+
+        socket.on('offer', async (data) => {
+            const caller = data.caller;
+            const offer = data.offer;
+            const isResume = !!(data.iceRestart || data.resume || waitingForResumeOffer);
+
+            if (isInCall && !isResume) return;
+
+            targetUser = caller;
+            isCaller = false;
+            if (data.useRelay) useRelayOnly = true;
+
+            if (isResume) {
+                waitingForResumeOffer = false;
+                try {
+                    await answerRemoteOffer(caller, offer, { resume: true, useRelay: !!data.useRelay });
+                } catch (error) {
+                    console.error('Resume/ICE error:', error);
+                }
+                return;
+            }
+
+            pendingIncoming = { caller, offer, useRelay: !!data.useRelay };
+            showIncomingCall(caller);
+        });
+
+        socket.on('answer', (data) => {
+            const answer = data.answer;
+            if (peerConnection) {
+                peerConnection.setRemoteDescription(new RTCSessionDescription(answer))
+                    .then(async () => {
+                        await flushPendingIceCandidates();
+                        updateStatus('talking', `В разговоре с ${targetUser}`);
+                        showCallPanel(targetUser);
+                        requestWakeLock();
+                        saveCallSession();
+                        tryAutoMiniWindow();
+                    })
+                    .catch(err => console.error(err));
+            }
+        });
+
+        socket.on('ice_candidate', (data) => {
+            addIceCandidate(data.candidate);
+        });
+
+        socket.on('call_ended', () => {
+            hideIncomingCall();
+            pendingIncoming = null;
+            waitingForResumeOffer = false;
+            pendingHangup = null;
+            clearCallSession();
+            resetCall();
+            updateStatus('idle', 'Звонок завершён');
+        });
+
+        socket.on('call_declined', (data) => {
+            resetCall();
+            updateStatus('ended', `${data.callee || 'Собеседник'} отклонил звонок`);
+        });
+
+        socket.on('call_failed', (data) => {
+            resetCall();
+            updateStatus('idle', data.busy ? 'Абонент занят' : 'Звонок не удался');
+            alert(data.error || 'Звонок не удался');
+        });
+
+        socket.on('peer_disconnected', (data) => {
+            if (!isInCall) return;
+            updateStatus('calling', `${data.peer} переподключается...`);
+        });
+
+        socket.on('active_call', (data) => {
+            // Вернулись после refresh — ждём offer от собеседника
+            targetUser = data.peer;
+            currentRoom = data.room;
+            isCaller = data.role === 'caller';
+            isInCall = true;
+            waitingForResumeOffer = !!data.waitForOffer;
+            updateStatus('calling', `Восстановление звонка с ${data.peer}...`);
+            showCallPanel(data.peer);
+            saveCallSession();
+        });
+
+        socket.on('peer_reconnected', async (data) => {
+            // Собеседник вернулся — мы инициируем новый offer
+            if (!isInCall && !targetUser) return;
+            targetUser = data.peer || targetUser;
+            currentRoom = data.room || currentRoom;
+            updateStatus('calling', `${targetUser} вернулся, соединяем...`);
+            try {
+                await renegotiateAsOfferer();
+            } catch (err) {
+                console.error('renegotiate error:', err);
+            }
+        });
+
+        function showIncomingCall(caller) {
+            document.getElementById('incoming-name').textContent = caller;
+            document.getElementById('incoming-avatar').textContent = (caller || '?').charAt(0).toUpperCase();
+            document.getElementById('incoming-overlay').classList.remove('hidden');
+        }
+
+        function hideIncomingCall() {
+            document.getElementById('incoming-overlay').classList.add('hidden');
+        }
+
+        function declineIncomingCall() {
+            if (!pendingIncoming) {
+                hideIncomingCall();
+                return;
+            }
+            socket.emit('decline_call', {
+                caller: pendingIncoming.caller,
+                callee: username,
+            });
+            pendingIncoming = null;
+            hideIncomingCall();
+            targetUser = null;
+            isCaller = false;
+            pendingIceCandidates = [];
+            updateStatus('idle', 'Звонок отклонён');
+        }
+
+        async function acceptIncomingCall() {
+            if (!pendingIncoming) return;
+            const { caller, offer, useRelay } = pendingIncoming;
+            hideIncomingCall();
+            pendingIncoming = null;
+
+            if (!ensureMicAvailable()) {
+                targetUser = null;
+                isCaller = false;
+                return;
+            }
+
+            // PiP сразу по нажатию «Ответить» — иначе жест протухнет после getUserMedia
+            const pipOk = await openPipFromUserGesture();
+
+            try {
+                await answerRemoteOffer(caller, offer, { useRelay });
+                if (!pipOk) tryAutoMiniWindow();
+            } catch (error) {
+                console.error(error);
+                alert('Не удалось начать звонок.\n' + error.message);
+                resetCall();
+            }
+        }
+
+        async function answerRemoteOffer(caller, offer, options = {}) {
+            useRelayOnly = document.getElementById('vpn-mode').checked || !!options.useRelay;
+            resetIceStats();
+            isMicMuted = false;
+            isCaller = false;
+            targetUser = caller;
+
+            if (!localStream) {
+                localStream = await acquireLocalMic();
+            } else {
+                bindMicTrackWatchers(localStream);
+                localStream.getAudioTracks().forEach(t => { t.enabled = true; });
+            }
+
+            updateMicIndicator(true);
+
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+
+            await createPeerConnection();
+            await attachLocalAudioToPeer(localStream);
+
+            await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+            await flushPendingIceCandidates();
+
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+
+            socket.emit('answer', {
+                caller: caller,
+                callee: username,
+                answer: answer
+            });
+
+            updateStatus('talking', `В разговоре с ${caller}`);
+            isInCall = true;
+            currentRoom = currentRoom || `call_${caller}_${username}`;
+            showCallPanel(caller);
+            requestWakeLock();
+            saveCallSession();
+            if (options.resume) tryAutoMiniWindow();
+        }
+
+        async function renegotiateAsOfferer() {
+            if (!targetUser) return;
+            if (!ensureMicAvailable()) return;
+
+            useRelayOnly = document.getElementById('vpn-mode').checked;
+            iceRetryDone = false;
+            resetIceStats();
+
+            if (!localStream) {
+                localStream = await acquireLocalMic();
+                updateMicIndicator(true);
+            } else {
+                bindMicTrackWatchers(localStream);
+            }
+
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+
+            await createPeerConnection();
+            await attachLocalAudioToPeer(localStream);
+
+            const offer = await peerConnection.createOffer({ iceRestart: true });
+            await peerConnection.setLocalDescription(offer);
+
+            // Для восстановления: тот, кто остался, шлёт offer "собеседнику" как callee слота
+            // Используем имена из currentRoom если есть
+            let callerName = username;
+            let calleeName = targetUser;
+            if (currentRoom && currentRoom.startsWith('call_')) {
+                const parts = currentRoom.replace(/^call_/, '').split('_');
+                // room = call_caller_callee — но имена могут содержать _, лучше хранить с сервера
+            }
+
+            socket.emit('offer', {
+                caller: username,
+                callee: targetUser,
+                offer: offer,
+                iceRestart: true,
+                resume: true,
+                useRelay: useRelayOnly,
+            });
+
+            isInCall = true;
+            isCaller = true;
+            currentRoom = currentRoom || `call_${username}_${targetUser}`;
+            showCallPanel(targetUser);
+            requestWakeLock();
+            saveCallSession();
+            tryAutoMiniWindow();
+        }
+
+        function register() {
+            username = document.getElementById('username-input').value.trim();
+            if (!username) {
+                alert('Введите имя');
+                return;
+            }
+            if (username.length < 2) {
+                alert('Имя минимум 2 символа');
+                return;
+            }
+            if (!socket.connected) {
+                alert('Нет соединения с сервером');
+                return;
+            }
+            saveUsername(username);
+            socket.emit('register', { username });
+        }
+
+        function updateStatus(type, message) {
+            const statusDiv = document.getElementById('call-status');
+            if (statusDiv) {
+                statusDiv.textContent = message;
+                statusDiv.className = `status-${type}`;
+            }
+        }
+
+        function updateMicIndicator(isActive) {
+            const indicator = document.getElementById('mic-indicator');
+            if (!indicator) return;
+            const on = isActive && !isMicMuted;
+            indicator.className = on ? 'mic-indicator on' : 'mic-indicator off';
+        }
+
+        function showCallPanel(peerName) {
+            const panel = document.getElementById('call-panel');
+            panel.classList.remove('hidden');
+            document.getElementById('call-peer-name').textContent = peerName || targetUser || 'Собеседник';
+            updateMicButtonUI();
+            startCallTimer();
+            // НЕ готовим PiP-video здесь: play() canvas-video на Android
+            // часто перехватывает audio focus и глушит микрофон WebRTC.
+        }
+
+        function tryAutoMiniWindow() {
+            // Повторные попытки — на случай если первый жест не сработал.
+            // Главный вход: openPipFromUserGesture() прямо в обработчике клика.
+            const go = () => {
+                if (!isInCall || pipMode || document.pictureInPictureElement) return;
+                autoEnterMiniWindow({ preferVideo: isMobile });
+            };
+            go();
+            setTimeout(go, 500);
+            setTimeout(go, 1500);
+        }
+
+        /** Вызывать ПЕРВЫМ делом в onclick — пока Chrome ещё считает жест активным */
+        async function openPipFromUserGesture() {
+            if (pipMode || document.pictureInPictureElement) return true;
+            if (pipWindow && !pipWindow.closed) return true;
+            if (!document.pictureInPictureEnabled && !('documentPictureInPicture' in window)) {
+                return false;
+            }
+            try {
+                if (isMobile || !('documentPictureInPicture' in window)) {
+                    return await openVideoPip();
+                }
+                if (await openDocumentPip()) return true;
+                return await openVideoPip();
+            } catch (err) {
+                console.log('PiP по жесту не открылся:', err.message || err);
+                return false;
+            }
+        }
+
+        function hideCallPanel() {
+            document.getElementById('call-panel').classList.add('hidden');
+            stopCallTimer();
+        }
+
+        function startCallTimer() {
+            stopCallTimer();
+            callStartedAt = Date.now();
+            const el = document.getElementById('call-timer');
+            const tick = () => {
+                const sec = Math.floor((Date.now() - callStartedAt) / 1000);
+                const m = String(Math.floor(sec / 60)).padStart(2, '0');
+                const s = String(sec % 60).padStart(2, '0');
+                el.textContent = `${m}:${s}`;
+                syncPipTimer();
+            };
+            tick();
+            callTimerId = setInterval(tick, 1000);
+        }
+
+        function stopCallTimer() {
+            if (callTimerId) {
+                clearInterval(callTimerId);
+                callTimerId = null;
+            }
+            callStartedAt = null;
+            const el = document.getElementById('call-timer');
+            if (el) el.textContent = '00:00';
+        }
+
+        function updateMicButtonUI() {
+            const btn = document.getElementById('mic-toggle-btn');
+            const label = document.getElementById('mic-toggle-label');
+            if (!btn) return;
+            if (isMicMuted) {
+                btn.classList.add('muted');
+                btn.textContent = '🔇';
+                if (label) label.textContent = 'Выкл.';
+            } else {
+                btn.classList.remove('muted');
+                btn.textContent = '🎤';
+                if (label) label.textContent = 'Микрофон';
+            }
+            updateMicIndicator(!!localStream);
+        }
+
+        function toggleMic() {
+            if (!localStream) return;
+            isMicMuted = !isMicMuted;
+            localStream.getAudioTracks().forEach(track => {
+                track.enabled = !isMicMuted;
+            });
+            updateMicButtonUI();
+            syncPipMicUI();
+        }
+
+        function updatePipButtonUI(active) {
+            const btn = document.getElementById('pip-toggle-btn');
+            const label = document.getElementById('pip-toggle-label');
+            if (!btn) return;
+            if (active) {
+                btn.classList.add('pip-on');
+                if (label) label.textContent = 'Окно вкл.';
+            } else {
+                btn.classList.remove('pip-on');
+                if (label) label.textContent = 'Мини-окно';
+            }
+        }
+
+        function syncPipMicUI() {
+            if (!pipWindow || pipWindow.closed) return;
+            const micBtn = pipWindow.document.getElementById('pip-mic');
+            if (micBtn) {
+                micBtn.textContent = isMicMuted ? '🔇 Вкл. мик.' : '🎤 Микрофон';
+            }
+        }
+
+        function syncPipTimer() {
+            if (!pipWindow || pipWindow.closed) return;
+            const src = document.getElementById('call-timer');
+            const dst = pipWindow.document.getElementById('pip-timer');
+            if (src && dst) dst.textContent = src.textContent;
+        }
+
+        function buildPipDocumentHTML(peerName) {
+            const peer = (peerName || 'Собеседник').replace(/[<>&]/g, '');
+            return `<!DOCTYPE html><html><head><meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Nunito:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;font-family:Nunito,Georgia,serif;background:
+    radial-gradient(ellipse at 50% 0%, rgba(194,160,106,.28), transparent 55%), #f3f1ea;
+    color:#2c332c;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:12px;text-align:center}
+  .badge{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6d766d;font-weight:700}
+  .peer{font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:700}
+  .timer{color:#6d766d;font-variant-numeric:tabular-nums;font-size:15px}
+  .ring{width:64px;height:64px;border-radius:50%;background:#d7e3d8;border:2px solid #5b7a62;
+    display:grid;place-items:center;font-size:26px;animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+  .row{display:flex;gap:10px;margin-top:4px}
+  button{border:0;border-radius:999px;padding:11px 15px;font-size:13px;font-weight:700;
+    font-family:inherit;cursor:pointer;box-shadow:0 4px 12px rgba(55,62,52,.12)}
+  .mic{background:#fffef9;color:#2c332c;border:1px solid #c9d0c4}
+  .end{background:#b85c5c;color:#fff}
+  .hint{font-size:11px;color:#6d766d;padding:0 14px;line-height:1.4}
+</style></head><body>
+  <div class="badge">идёт звонок</div>
+  <div class="ring">📞</div>
+  <div class="peer" id="pip-peer">${peer}</div>
+  <div class="timer" id="pip-timer">00:00</div>
+  <div class="row">
+    <button class="mic" id="pip-mic">${isMicMuted ? '🔇 Вкл. мик.' : '🎤 Микрофон'}</button>
+    <button class="end" id="pip-end">Сбросить</button>
+  </div>
+  <div class="hint">Окошко поверх приложений</div>
+</body></html>`;
+        }
+
+        async function openDocumentPip() {
+            if (!('documentPictureInPicture' in window)) return false;
+            pipWindow = await documentPictureInPicture.requestWindow({
+                width: 300,
+                height: 260,
+            });
+            pipWindow.document.open();
+            pipWindow.document.write(buildPipDocumentHTML(targetUser || 'Собеседник'));
+            pipWindow.document.close();
+
+            pipWindow.document.getElementById('pip-mic').onclick = () => toggleMic();
+            pipWindow.document.getElementById('pip-end').onclick = () => endCall();
+            pipWindow.addEventListener('pagehide', () => {
+                pipWindow = null;
+                pipMode = null;
+                updatePipButtonUI(false);
+            });
+            pipMode = 'document';
+            pipDesired = true;
+            updatePipButtonUI(true);
+            return true;
+        }
+
+        function startPipCanvasStream() {
+            if (pipAnimId) cancelAnimationFrame(pipAnimId);
+            pipCanvas = document.createElement('canvas');
+            pipCanvas.width = 480;
+            pipCanvas.height = 300;
+            const ctx = pipCanvas.getContext('2d');
+
+            const draw = () => {
+                const t = Date.now() / 1000;
+                const peer = targetUser || 'Звонок';
+                const timer = document.getElementById('call-timer')?.textContent || '00:00';
+
+                // cozy parchment
+                ctx.fillStyle = '#f3f1ea';
+                ctx.fillRect(0, 0, 480, 300);
+
+                // soft lamp glow
+                const g = ctx.createRadialGradient(240, 70, 10, 240, 90, 160);
+                g.addColorStop(0, `rgba(194,160,106,${0.35 + Math.sin(t * 1.6) * 0.08})`);
+                g.addColorStop(1, 'rgba(194,160,106,0)');
+                ctx.fillStyle = g;
+                ctx.fillRect(0, 0, 480, 300);
+
+                // circle
+                ctx.beginPath();
+                ctx.arc(240, 118, 42 + Math.sin(t * 2) * 2, 0, Math.PI * 2);
+                ctx.fillStyle = '#d7e3d8';
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#5b7a62';
+                ctx.stroke();
+
+                ctx.font = '28px serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('📞', 240, 128);
+
+                ctx.fillStyle = '#2c332c';
+                ctx.font = 'bold 30px Georgia, serif';
+                ctx.fillText(peer, 240, 190);
+
+                ctx.fillStyle = '#6d766d';
+                ctx.font = '18px sans-serif';
+                ctx.fillText(timer, 240, 220);
+                ctx.font = '15px sans-serif';
+                ctx.fillText(isMicMuted ? 'Микрофон выключен' : 'Микрофон включён', 240, 248);
+                ctx.fillText('Call · мини-окно', 240, 278);
+
+                pipAnimId = requestAnimationFrame(draw);
+            };
+            draw();
+            return pipCanvas.captureStream(24);
+        }
+
+        async function preparePipVideo() {
+            const video = document.getElementById('pip-video');
+            if (!video || !document.pictureInPictureEnabled) return;
+
+            try {
+                const stream = video.srcObject;
+                const dead = !stream || ![...stream.getTracks()].some(t => t.readyState === 'live');
+                if (dead) {
+                    if (stream) {
+                        try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+                    }
+                    if (pipAnimId) {
+                        cancelAnimationFrame(pipAnimId);
+                        pipAnimId = null;
+                    }
+                    pipCanvas = null;
+                    video.srcObject = startPipCanvasStream();
+                }
+                video.muted = true;
+                video.defaultMuted = true;
+                video.volume = 0;
+                video.autoplay = true;
+                video.setAttribute('playsinline', '');
+                video.setAttribute('webkit-playsinline', '');
+                try { video.autoPictureInPicture = !!pipDesired; } catch (_) {}
+                video.disablePictureInPicture = false;
+
+                if (!video._pipListenersBound) {
+                    video._pipListenersBound = true;
+                    video.addEventListener('enterpictureinpicture', () => {
+                        pipMode = 'video';
+                        pipDesired = true;
+                        updatePipButtonUI(true);
+                        try { video.autoPictureInPicture = true; } catch (_) {}
+                        keepMicAliveWhileHidden();
+                    });
+                    video.addEventListener('leavepictureinpicture', () => {
+                        if (pipMode === 'video') {
+                            pipMode = null;
+                            updatePipButtonUI(false);
+                        }
+                        if (!isInCall) {
+                            pipDesired = false;
+                            return;
+                        }
+                        pipDesired = true;
+                        // Немедленно в том же событии — максимальный шанс вернуть PiP без жеста
+                        tryReenterPipNow(video);
+                        handlePipLostWhileInCall();
+                    });
+                }
+            } catch (err) {
+                console.log('preparePipVideo:', err.message || err);
+            }
+        }
+
+        async function tryReenterPipNow(video) {
+            if (!video || !isInCall || document.pictureInPictureElement) return true;
+            try {
+                try { video.autoPictureInPicture = true; } catch (_) {}
+                await video.play().catch(() => {});
+                await video.requestPictureInPicture();
+                pipMode = 'video';
+                pipDesired = true;
+                updatePipButtonUI(true);
+                await wakeRemoteAudio();
+                await softWakeLocalMic();
+                return true;
+            } catch (err) {
+                console.log('tryReenterPipNow:', err.message || err);
+                return false;
+            }
+        }
+
+        async function openVideoPip() {
+            const video = document.getElementById('pip-video');
+            if (!video) return false;
+            if (!document.pictureInPictureEnabled) {
+                console.log('pictureInPictureEnabled = false');
+                return false;
+            }
+
+            await preparePipVideo();
+            if (!video.srcObject || ![...video.srcObject.getTracks()].some(t => t.readyState === 'live')) {
+                video.srcObject = startPipCanvasStream();
+            }
+
+            await video.play().catch((err) => {
+                console.log('pip video.play:', err.message || err);
+            });
+
+            if (document.pictureInPictureElement === video) {
+                updatePipButtonUI(true);
+                pipMode = 'video';
+                pipDesired = true;
+                return true;
+            }
+
+            try {
+                await video.requestPictureInPicture();
+            } catch (err) {
+                console.log('requestPictureInPicture:', err.message || err);
+                return false;
+            }
+            pipMode = 'video';
+            pipDesired = true;
+            updatePipButtonUI(true);
+            try { video.autoPictureInPicture = true; } catch (_) {}
+            return true;
+        }
+
+        /** Тихие повторы открытия PiP — без баннеров */
+        function schedulePipRestore() {
+            if (pipRestoreTimer) {
+                clearTimeout(pipRestoreTimer);
+                pipRestoreTimer = null;
+            }
+            if (!isInCall || !pipDesired) return;
+            if (document.pictureInPictureElement) return;
+
+            const delays = [0, 150, 400, 900, 1800, 3500, 6000];
+            let i = 0;
+            const tick = async () => {
+                if (!isInCall || !pipDesired || document.pictureInPictureElement) return;
+                try {
+                    if (await openVideoPip()) {
+                        await wakeRemoteAudio();
+                        await softWakeLocalMic();
+                        return;
+                    }
+                } catch (_) {}
+                i += 1;
+                if (i < delays.length) {
+                    pipRestoreTimer = setTimeout(tick, delays[i] - delays[i - 1]);
+                }
+            };
+            tick();
+        }
+
+        function stopPipMedia() {
+            if (pipAnimId) {
+                cancelAnimationFrame(pipAnimId);
+                pipAnimId = null;
+            }
+            const video = document.getElementById('pip-video');
+            if (video) {
+                try { video.autoPictureInPicture = false; } catch (_) {}
+                video.pause();
+                if (video.srcObject) {
+                    video.srcObject.getTracks().forEach(t => t.stop());
+                    video.srcObject = null;
+                }
+            }
+            pipCanvas = null;
+        }
+
+        async function closeMiniWindow(options = {}) {
+            if (options.userInitiated) {
+                pipDesired = false;
+            }
+            if (pipRestoreTimer) {
+                clearTimeout(pipRestoreTimer);
+                pipRestoreTimer = null;
+            }
+            try {
+                if (pipWindow && !pipWindow.closed) pipWindow.close();
+            } catch (_) {}
+            pipWindow = null;
+
+            try {
+                if (document.pictureInPictureElement) {
+                    await document.exitPictureInPicture();
+                }
+            } catch (_) {}
+
+            stopPipMedia();
+            pipMode = null;
+            updatePipButtonUI(false);
+        }
+
+        async function autoEnterMiniWindow(options = {}) {
+            if (!isInCall || pipMode || document.pictureInPictureElement) return;
+            try {
+                if (options.preferVideo || isMobile) {
+                    if (await openVideoPip()) {
+                        // После PiP микрофон на Android часто «замирает» — сразу переподключаем
+                        setTimeout(() => ensureLocalMicLive({ force: true }), 300);
+                        setTimeout(() => ensureLocalMicLive({ force: true }), 1200);
+                        return;
+                    }
+                }
+                if (await openDocumentPip()) return;
+                // Десктоп без Document PiP
+                if (!isMobile && await openVideoPip()) {
+                    setTimeout(() => ensureLocalMicLive({ force: true }), 300);
+                }
+            } catch (err) {
+                console.log('Авто мини-окно недоступно:', err.message || err);
+            }
+        }
+
+        function keepMicAliveWhileHidden() {
+            ensureLocalMicLive({ force: true });
+            setTimeout(() => ensureLocalMicLive({ force: true }), 400);
+            setTimeout(() => ensureLocalMicLive({ force: true }), 1200);
+        }
+
+        async function toggleMiniWindow() {
+            if (!isInCall) {
+                alert('Сначала начните звонок');
+                return;
+            }
+            if (pipMode || document.pictureInPictureElement) {
+                await closeMiniWindow({ userInitiated: true });
+                return;
+            }
+
+            try {
+                if (await openDocumentPip()) return;
+                if (await openVideoPip()) {
+                    keepMicAliveWhileHidden();
+                    return;
+                }
+                alert(
+                    'Мини-окно не поддерживается этим браузером.\n\n' +
+                    'Попробуйте Chrome на Android или Chrome/Edge на компьютере.'
+                );
+            } catch (err) {
+                console.error(err);
+                alert('Не удалось открыть мини-окно: ' + (err.message || err));
+                await closeMiniWindow({ userInitiated: true });
+            }
+        }
+
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    wakeLock.addEventListener('release', () => {
+                        console.log('Wake Lock освобождён');
+                    });
+                }
+            } catch (err) {
+                console.log('Wake Lock недоступен:', err.message);
+            }
+        }
+
+        async function releaseWakeLock() {
+            try {
+                if (wakeLock) {
+                    await wakeLock.release();
+                    wakeLock = null;
+                }
+            } catch (_) {}
+        }
+
+        async function startCall(callee) {
+            if (isInCall) {
+                alert('Вы уже в звонке');
+                return;
+            }
+            if (busyUsers.has(callee)) {
+                alert(`${callee} сейчас занят`);
+                return;
+            }
+            if (callee === username) {
+                alert('Нельзя позвонить себе');
+                return;
+            }
+
+            targetUser = callee;
+            isCaller = true;
+            currentRoom = `call_${username}_${callee}`;
+            pendingIceCandidates = [];
+            useRelayOnly = document.getElementById('vpn-mode').checked;
+            iceRetryDone = false;
+            isMicMuted = false;
+            resetIceStats();
+
+            if (!ensureMicAvailable()) return;
+
+            // PiP сразу по нажатию «Позвонить» — Chrome требует свежий user gesture
+            const pipOk = await openPipFromUserGesture();
+
+            try {
+                localStream = await acquireLocalMic();
+
+                updateMicIndicator(true);
+                await createPeerConnection();
+                await attachLocalAudioToPeer(localStream);
+
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+
+                socket.emit('offer', {
+                    caller: username,
+                    callee: callee,
+                    offer: offer,
+                    useRelay: useRelayOnly,
+                });
+
+                updateStatus('calling', `Звоним ${callee}...`);
+                isInCall = true;
+                showCallPanel(callee);
+                requestWakeLock();
+                saveCallSession();
+                if (!pipOk) tryAutoMiniWindow();
+            } catch (error) {
+                console.error(error);
+                updateMicIndicator(false);
+                if (error.name === 'NotAllowedError') {
+                    alert('Доступ к микрофону запрещён');
+                } else {
+                    alert('Не удалось начать звонок: ' + error.message);
+                }
+                resetCall();
+            }
+        }
+
+        function resetIceStats() {
+            iceStats.host = 0;
+            iceStats.srflx = 0;
+            iceStats.relay = 0;
+            iceStats.iceState = 'сбор...';
+            iceStats.connState = 'сбор...';
+            iceStats.audio = 'ожидание';
+            updateIceDebugPanel();
+        }
+
+        function showIceDebug() {
+            document.getElementById('ice-debug').classList.remove('hidden');
+        }
+
+        function updateIceDebugPanel() {
+            showIceDebug();
+            const modeEl = document.getElementById('ice-debug-mode');
+            const candEl = document.getElementById('ice-debug-candidates');
+            const iceEl = document.getElementById('ice-debug-state');
+            const connEl = document.getElementById('ice-debug-conn');
+            const audioEl = document.getElementById('ice-debug-audio');
+
+            modeEl.textContent = `Режим: ${useRelayOnly ? 'TURN (для VPN)' : 'P2P'}`;
+            candEl.textContent = `Кандидаты: host ${iceStats.host}, srflx ${iceStats.srflx}, relay ${iceStats.relay}`;
+            iceEl.textContent = `ICE: ${iceStats.iceState}`;
+            connEl.textContent = `Соединение: ${iceStats.connState}`;
+            audioEl.textContent = `Звук: ${iceStats.audio}`;
+
+            candEl.className = iceStats.relay > 0 ? 'ice-debug-ok' : (useRelayOnly ? 'ice-debug-err' : 'ice-debug-warn');
+            iceEl.className = ['connected', 'completed'].includes(iceStats.iceState) ? 'ice-debug-ok'
+                : (iceStats.iceState === 'failed' || iceStats.iceState === 'disconnected') ? 'ice-debug-err' : '';
+            connEl.className = iceStats.connState === 'connected' ? 'ice-debug-ok'
+                : iceStats.connState === 'failed' ? 'ice-debug-err' : '';
+            audioEl.className = (iceStats.audio === 'воспроизводится' &&
+                ['connected', 'completed'].includes(iceStats.iceState)) ? 'ice-debug-ok'
+                : (iceStats.audio.includes('заблокирован') ? 'ice-debug-warn' :
+                   (iceStats.connState === 'failed' || iceStats.iceState === 'failed' ? 'ice-debug-err' : ''));
+        }
+
+        function updateVpnWarning() {
+            const warn = document.getElementById('vpn-warning');
+            if (warn) {
+                warn.style.display = document.getElementById('vpn-mode').checked ? 'block' : 'none';
+            }
+        }
+
+        function syncAudioStatus() {
+            if (!peerConnection) return;
+            const ice = peerConnection.iceConnectionState;
+            const conn = peerConnection.connectionState;
+            if (conn === 'failed' || ice === 'failed') {
+                iceStats.audio = 'нет (соединение failed)';
+            } else if (ice === 'disconnected') {
+                iceStats.audio = 'пауза / нестабильно';
+            } else if (['connected', 'completed'].includes(ice) && remoteStream) {
+                iceStats.audio = 'воспроизводится';
+            }
+            updateIceDebugPanel();
+        }
+
+        function hideIceDebug() {
+            document.getElementById('ice-debug').classList.add('hidden');
+        }
+
+        async function fetchRtcConfiguration() {
+            const url = `${serverUrl}/api/ice-servers${useRelayOnly ? '?relay=1' : ''}`;
+            const response = await fetch(url);
+            const data = await response.json();
+            return {
+                iceServers: data.iceServers,
+                iceTransportPolicy: data.iceTransportPolicy || (useRelayOnly ? 'relay' : 'all'),
+                iceCandidatePoolSize: 10,
+            };
+        }
+
+        async function createPeerConnection() {
+            const configuration = await fetchRtcConfiguration();
+            peerConnection = new RTCPeerConnection(configuration);
+
+            peerConnection.ontrack = (event) => {
+                const stream = event.streams[0] || new MediaStream([event.track]);
+                remoteStream = stream;
+                iceStats.audio = 'поток получен, запуск...';
+                updateIceDebugPanel();
+                playRemoteAudio(stream);
+            };
+
+            peerConnection.onicecandidate = (event) => {
+                if (event.candidate && targetUser) {
+                    const type = getCandidateType(event.candidate.candidate);
+                    if (type === 'host') iceStats.host++;
+                    if (type === 'srflx') iceStats.srflx++;
+                    if (type === 'relay') iceStats.relay++;
+                    updateIceDebugPanel();
+                    socket.emit('ice_candidate', {
+                        target: targetUser,
+                        candidate: event.candidate
+                    });
+                } else if (!event.candidate) {
+                    if (useRelayOnly && iceStats.relay === 0 && isInCall && isCaller && !iceRetryDone) {
+                        iceStats.iceState = 'TURN не найден → переключение';
+                        updateIceDebugPanel();
+                        handleConnectionFailure();
+                    }
+                }
+            };
+
+            peerConnection.onconnectionstatechange = () => {
+                if (!peerConnection) return;
+                const state = peerConnection.connectionState;
+                iceStats.connState = state;
+                syncAudioStatus();
+
+                if (state === 'connected') {
+                    if (disconnectGraceTimer) {
+                        clearTimeout(disconnectGraceTimer);
+                        disconnectGraceTimer = null;
+                    }
+                    document.getElementById('unmute-btn').classList.add('hidden');
+                    if (targetUser) updateStatus('talking', `В разговоре с ${targetUser}`);
+                    startMicWatchdog();
+                    ensureLocalMicLive({ force: false });
+                    setupCallMediaSession();
+                    tryAutoMiniWindow();
+                } else if (state === 'disconnected') {
+                    // При блокировке экрана ICE часто падает на время — не рвём звонок
+                    updateStatus('calling', 'Связь на паузе (экран/фон)...');
+                    if (disconnectGraceTimer) clearTimeout(disconnectGraceTimer);
+                    const graceMs = document.visibilityState === 'hidden' ? 120000 : 20000;
+                    disconnectGraceTimer = setTimeout(() => {
+                        if (!peerConnection || !isInCall) return;
+                        if (document.visibilityState === 'hidden') {
+                            // Ещё в фоне/lock — ждём возврата, не трогаем
+                            return;
+                        }
+                        if (peerConnection.connectionState === 'failed') {
+                            handleConnectionFailure();
+                        } else if (
+                            peerConnection.connectionState === 'connected' ||
+                            peerConnection.iceConnectionState === 'connected' ||
+                            peerConnection.iceConnectionState === 'completed'
+                        ) {
+                            updateStatus('talking', `В разговоре с ${targetUser}`);
+                        }
+                    }, graceMs);
+                } else if (state === 'failed') {
+                    if (document.visibilityState === 'hidden' || wasBackgrounded) {
+                        updateStatus('calling', 'Ждём разблокировки для восстановления...');
+                        return;
+                    }
+                    handleConnectionFailure();
+                }
+            };
+
+            peerConnection.oniceconnectionstatechange = () => {
+                if (!peerConnection) return;
+                const state = peerConnection.iceConnectionState;
+                iceStats.iceState = state;
+                syncAudioStatus();
+
+                if (state === 'connected' || state === 'completed') {
+                    updateStatus('talking', `В разговоре с ${targetUser}`);
+                } else if (state === 'failed') {
+                    if (document.visibilityState === 'hidden' || wasBackgrounded) {
+                        updateStatus('calling', 'Ждём разблокировки для восстановления...');
+                        return;
+                    }
+                    handleConnectionFailure();
+                }
+            };
+
+            return peerConnection;
+        }
+
+        async function handleConnectionFailure() {
+            if (!iceRetryDone && isInCall && localStream) {
+                iceRetryDone = true;
+                useRelayOnly = !useRelayOnly;
+                document.getElementById('vpn-mode').checked = useRelayOnly;
+
+                const modeLabel = useRelayOnly ? 'TURN' : 'P2P';
+                updateStatus('calling', `Пробуем ${modeLabel}...`);
+                iceStats.host = 0;
+                iceStats.srflx = 0;
+                iceStats.relay = 0;
+                iceStats.iceState = `переключение на ${modeLabel}`;
+                iceStats.connState = 'переподключение';
+                updateIceDebugPanel();
+
+                if (peerConnection) {
+                    peerConnection.close();
+                    peerConnection = null;
+                }
+
+                await createPeerConnection();
+                await attachLocalAudioToPeer(localStream);
+
+                if (isCaller) {
+                    const offer = await peerConnection.createOffer({ iceRestart: true });
+                    await peerConnection.setLocalDescription(offer);
+                    socket.emit('offer', {
+                        caller: username,
+                        callee: targetUser,
+                        offer: offer,
+                        iceRestart: true,
+                        useRelay: useRelayOnly,
+                    });
+                }
+                return;
+            }
+
+            updateStatus('ended', 'Соединение не установлено');
+            document.getElementById('vpn-mode').checked = false;
+            useRelayOnly = false;
+            updateVpnWarning();
+            alert('Соединение не установилось.\nСнимите галочку VPN при выключенном VPN и перезвоните.');
+        }
+
+        function getCandidateType(candidate) {
+            const match = candidate.match(/typ (\w+)/);
+            return match ? match[1] : 'unknown';
+        }
+
+        function playRemoteAudio(stream) {
+            audioElement = document.getElementById('remote-audio');
+            if (!audioElement) {
+                audioElement = document.createElement('audio');
+                audioElement.id = 'remote-audio';
+                audioElement.autoplay = true;
+                audioElement.playsInline = true;
+                document.body.appendChild(audioElement);
+            }
+
+            audioElement.srcObject = stream;
+            audioElement.volume = 1.0;
+            // Важно для фона на мобильных
+            audioElement.setAttribute('playsinline', '');
+            audioElement.setAttribute('webkit-playsinline', '');
+
+            audioElement.play()
+                .then(() => {
+                    const iceOk = peerConnection &&
+                        ['connected', 'completed'].includes(peerConnection.iceConnectionState);
+                    iceStats.audio = iceOk
+                        ? 'воспроизводится'
+                        : 'поток есть, но ICE не connected (тишина)';
+                    updateIceDebugPanel();
+                    document.getElementById('unmute-btn').classList.add('hidden');
+                })
+                .catch(err => {
+                    console.log('Автовоспроизведение заблокировано:', err);
+                    iceStats.audio = 'заблокирован — нажмите кнопку';
+                    updateIceDebugPanel();
+                    document.getElementById('unmute-btn').classList.remove('hidden');
+                });
+        }
+
+        async function addIceCandidate(candidate) {
+            if (!peerConnection) {
+                pendingIceCandidates.push(candidate);
+                return;
+            }
+            if (!peerConnection.remoteDescription) {
+                pendingIceCandidates.push(candidate);
+                return;
+            }
+            try {
+                await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function flushPendingIceCandidates() {
+            if (!peerConnection || pendingIceCandidates.length === 0) return;
+            const candidates = [...pendingIceCandidates];
+            pendingIceCandidates = [];
+            for (const candidate of candidates) {
+                try {
+                    await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+        }
+
+        function forcePlayAudio() {
+            const el = audioElement || document.getElementById('remote-audio');
+            if (el && el.srcObject) {
+                el.play()
+                    .then(() => document.getElementById('unmute-btn').classList.add('hidden'))
+                    .catch(() => alert('Не удалось включить звук'));
+            } else {
+                alert('Звук собеседника ещё не поступил');
+            }
+        }
+
+        function resetCall() {
+            if (disconnectGraceTimer) {
+                clearTimeout(disconnectGraceTimer);
+                disconnectGraceTimer = null;
+            }
+
+            stopMicWatchdog();
+            pipDesired = false;
+            if (pipRestoreTimer) {
+                clearTimeout(pipRestoreTimer);
+                pipRestoreTimer = null;
+            }
+            closeMiniWindow();
+            releaseWakeLock();
+
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+
+            remoteStream = null;
+
+            const remoteAudio = document.getElementById('remote-audio');
+            if (remoteAudio) {
+                remoteAudio.pause();
+                remoteAudio.srcObject = null;
+            }
+            audioElement = null;
+
+            isInCall = false;
+            isCaller = false;
+            targetUser = null;
+            currentRoom = null;
+            pendingIceCandidates = [];
+            useRelayOnly = false;
+            iceRetryDone = false;
+            isMicMuted = false;
+            waitingForResumeOffer = false;
+            pendingIncoming = null;
+            wasBackgrounded = false;
+            resumeInProgress = false;
+            clearCallSession();
+            if (resumeDebounceTimer) {
+                clearTimeout(resumeDebounceTimer);
+                resumeDebounceTimer = null;
+            }
+            if (pipLostResumeTimer) {
+                clearTimeout(pipLostResumeTimer);
+                pipLostResumeTimer = null;
+            }
+
+            updateMicIndicator(false);
+            updateMicButtonUI();
+            hideIceDebug();
+            hideCallPanel();
+            document.getElementById('unmute-btn').classList.add('hidden');
+        }
+
+        function endCall() {
+            if (!(isInCall || currentRoom || targetUser || loadCallSession())) return;
+
+            const saved = loadCallSession() || {};
+            const peer = targetUser || saved.peer || null;
+            const room = currentRoom || saved.room || null;
+            const me = username || saved.me || getSavedUsername() || null;
+
+            sendEndCallToServer({
+                room: room,
+                username: me,
+                target: peer,
+            });
+
+            hideIncomingCall();
+            pendingIncoming = null;
+            waitingForResumeOffer = false;
+            clearCallSession();
+            resetCall();
+            updateStatus('idle', 'Звонок завершён');
+        }
+
+        function logout() {
+            if (isInCall) endCall();
+            clearSavedUsername();
+            username = '';
+            socket.disconnect();
+            location.reload();
+        }
+
+        window.onerror = function(msg, url, line) {
+            console.error(msg, line);
+            return false;
+        };
+
+        function ensureMicAvailable() {
+            if (!window.isSecureContext) {
+                alert('Микрофон недоступен без HTTPS.\nОткройте сайт по https://...');
+                return false;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('getUserMedia недоступен. Нужен HTTPS и современный браузер.');
+                return false;
+            }
+            return true;
+        }
+
+        function bindMicTrackWatchers(stream) {
+            if (!stream) return;
+            stream.getAudioTracks().forEach(track => {
+                try { track.contentHint = 'speech'; } catch (_) {}
+                track.onmute = () => {
+                    console.log('mic muted by browser', track.muted);
+                    if (!isMicMuted) {
+                        track.enabled = true;
+                        setTimeout(() => {
+                            if (isInCall && !isMicMuted) ensureLocalMicLive({ force: true });
+                        }, 250);
+                    }
+                };
+                track.onunmute = () => {
+                    console.log('mic unmuted');
+                    updateMicIndicator(true);
+                };
+                track.onended = () => {
+                    console.log('mic track ended');
+                    if (isInCall && !isMicMuted) {
+                        setTimeout(() => ensureLocalMicLive({ force: true }), 200);
+                    }
+                };
+            });
+        }
+
+        async function attachLocalAudioToPeer(stream) {
+            if (!peerConnection || !stream) return;
+            const track = stream.getAudioTracks()[0];
+            if (!track) return;
+            track.enabled = !isMicMuted;
+            try { track.contentHint = 'speech'; } catch (_) {}
+
+            const audioSender = peerConnection.getSenders().find(s =>
+                (s.track && s.track.kind === 'audio') ||
+                (!s.track && s.dtmf !== undefined)
+            ) || peerConnection.getSenders().find(s => !s.track);
+
+            if (audioSender) {
+                await audioSender.replaceTrack(track);
+            } else {
+                peerConnection.addTrack(track, stream);
+            }
+        }
+
+        function startMicWatchdog() {
+            stopMicWatchdog();
+            lastOutboundAudioBytes = 0;
+            outboundAudioStuck = 0;
+            micWatchTimer = setInterval(async () => {
+                if (!isInCall || !peerConnection || isMicMuted || resumeInProgress) return;
+                try {
+                    const stats = await peerConnection.getStats();
+                    let bytes = 0;
+                    let audioLevel = null;
+                    stats.forEach(r => {
+                        if (r.type === 'outbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio')) {
+                            bytes = r.bytesSent || 0;
+                        }
+                        if (r.type === 'media-source' && r.kind === 'audio' && r.audioLevel != null) {
+                            audioLevel = r.audioLevel;
+                        }
+                        if (r.type === 'track' && r.kind === 'audio' && !r.remoteSource && r.audioLevel != null) {
+                            audioLevel = r.audioLevel;
+                        }
+                    });
+
+                    const localTrack = localStream && localStream.getAudioTracks()[0];
+                    const uaMuted = !!(localTrack && localTrack.muted);
+                    const silentLevel = audioLevel != null && audioLevel < 0.001;
+
+                    if (bytes > lastOutboundAudioBytes) {
+                        outboundAudioStuck = 0;
+                        lastOutboundAudioBytes = bytes;
+                        iceStats.audio = (iceStats.audio || '').includes('воспроизводится')
+                            ? iceStats.audio
+                            : (iceStats.audio || 'ok');
+                        // mic sending ok — mark in debug
+                        if (document.getElementById('ice-debug-audio')) {
+                            const base = iceStats.audio.split(' | ')[0];
+                            iceStats.audio = `${base} | mic→`;
+                            updateIceDebugPanel();
+                        }
+                    } else {
+                        outboundAudioStuck++;
+                        // ~2s interval ticks: после ~6с без роста bytes или UA-mute — переподнять mic
+                        if (outboundAudioStuck >= 3 || uaMuted || silentLevel) {
+                            console.log('mic watchdog: recovering', { bytes, uaMuted, audioLevel });
+                            outboundAudioStuck = 0;
+                            await ensureLocalMicLive({ force: true });
+                        }
+                    }
+                } catch (err) {
+                    console.warn('mic watchdog', err);
+                }
+            }, 2000);
+        }
+
+        function stopMicWatchdog() {
+            if (micWatchTimer) {
+                clearInterval(micWatchTimer);
+                micWatchTimer = null;
+            }
+            outboundAudioStuck = 0;
+            lastOutboundAudioBytes = 0;
+        }
+
+        async function ensureLocalMicLive(options = {}) {
+            if (!isInCall || isMicMuted) return;
+            const force = !!options.force;
+            try {
+                const liveTrack = localStream && localStream.getAudioTracks().find(
+                    t => t.readyState === 'live'
+                );
+                // track.muted=true (UA) — данные не идут, хотя readyState=live
+                if (liveTrack && !liveTrack.muted && !force) {
+                    liveTrack.enabled = true;
+                    updateMicIndicator(true);
+                    updateMicButtonUI();
+                    return;
+                }
+
+                const stream = await acquireLocalMic();
+
+                if (localStream && localStream !== stream) {
+                    localStream.getTracks().forEach(t => {
+                        try { t.stop(); } catch (_) {}
+                    });
+                }
+                localStream = stream;
+                await attachLocalAudioToPeer(localStream);
+
+                updateMicIndicator(true);
+                updateMicButtonUI();
+                syncPipMicUI();
+            } catch (err) {
+                console.warn('ensureLocalMicLive:', err.message || err);
+            }
+        }
+
+        async function acquireLocalMic() {
+            // На части Android-телефонов жёсткие constraints → пустой/тихий трек.
+            // Сначала простой audio:true, потом с улучшениями.
+            const attempts = isMobile
+                ? [
+                    { audio: true, video: false },
+                    {
+                        audio: {
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true,
+                        },
+                        video: false,
+                    },
+                ]
+                : [
+                    {
+                        audio: {
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true,
+                        },
+                        video: false,
+                    },
+                    { audio: true, video: false },
+                ];
+
+            let lastErr = null;
+            for (const constraints of attempts) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    const track = stream.getAudioTracks()[0];
+                    if (!track) {
+                        stream.getTracks().forEach(t => t.stop());
+                        continue;
+                    }
+                    bindMicTrackWatchers(stream);
+                    track.enabled = !isMicMuted;
+                    console.log('mic acquired', {
+                        label: track.label,
+                        muted: track.muted,
+                        settings: track.getSettings ? track.getSettings() : null,
+                    });
+                    return stream;
+                } catch (err) {
+                    lastErr = err;
+                    console.warn('getUserMedia fail', constraints, err);
+                }
+            }
+            throw lastErr || new Error('Не удалось получить микрофон');
+        }
+
+        if (!window.isSecureContext) {
+            const statusEl = document.getElementById('connection-status');
+            if (statusEl) {
+                statusEl.textContent = 'Нужен HTTPS для микрофона (сейчас HTTP)';
+                statusEl.className = 'error';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const saved = getSavedUsername();
+            const input = document.getElementById('username-input');
+            if (saved && input) {
+                input.value = saved;
+                const statusEl = document.getElementById('connection-status');
+                if (statusEl && !socket.connected) {
+                    statusEl.textContent = `Ожидание сервера для входа как ${saved}...`;
+                    statusEl.className = 'connecting';
+                }
+            } else if (input) {
+                input.focus();
+            }
+        });
+
+        socket.on('reconnect', () => {
+            const name = username || getSavedUsername();
+            if (name) {
+                username = name;
+                socket.emit('register', { username: name });
+            }
+        });
+
+        document.addEventListener('click', () => {
+            hasUserInteracted = true;
+        });
+
+        // Блокировка / «Домой» / возврат — звонок НЕ завершаем
+        document.addEventListener('visibilitychange', async () => {
+            if (document.visibilityState === 'hidden' && isInCall) {
+                wasBackgrounded = true;
+                pipDesired = true;
+                autoEnterMiniWindow({ preferVideo: true });
+                updateStatus('calling', 'Звонок в фоне / на паузе ОС...');
+                return;
+            }
+            if (document.visibilityState === 'visible' && isInCall) {
+                scheduleResumeAfterForeground();
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            if (isInCall) {
+                wasBackgrounded = true;
+                pipDesired = true;
+                autoEnterMiniWindow({ preferVideo: true });
+            }
+        });
+
+        window.addEventListener('pageshow', () => {
+            if (isInCall) scheduleResumeAfterForeground();
+        });
+
+        window.addEventListener('focus', () => {
+            if (isInCall && document.visibilityState === 'visible') {
+                scheduleResumeAfterForeground();
+            }
+        });
+
+        window.addEventListener('blur', () => {
+            if (isInCall && document.visibilityState === 'hidden') {
+                wasBackgrounded = true;
+                pipDesired = true;
+                autoEnterMiniWindow({ preferVideo: true });
+            }
+        });
+
+        function setupCallMediaSession() {
+            try {
+                if (!('mediaSession' in navigator) || !isInCall) return;
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: targetUser ? `Звонок: ${targetUser}` : 'Звонок',
+                    artist: 'Call',
+                    album: 'Голосовой звонок',
+                });
+                navigator.mediaSession.playbackState = 'playing';
+                const noop = () => {};
+                try { navigator.mediaSession.setActionHandler('play', noop); } catch (_) {}
+                try { navigator.mediaSession.setActionHandler('pause', noop); } catch (_) {}
+                try {
+                    navigator.mediaSession.setActionHandler('hangup', () => endCall());
+                } catch (_) {}
+            } catch (err) {
+                console.log('mediaSession:', err.message || err);
+            }
+        }
+
+        async function wakeRemoteAudio() {
+            const el = audioElement || document.getElementById('remote-audio');
+            if (!el || !el.srcObject) return false;
+            try {
+                el.muted = false;
+                el.volume = 1;
+                await el.play();
+                const btn = document.getElementById('unmute-btn');
+                if (btn) btn.classList.add('hidden');
+                return true;
+            } catch (_) {
+                const btn = document.getElementById('unmute-btn');
+                if (btn) btn.classList.remove('hidden');
+                return false;
+            }
+        }
+
+        /**
+         * PiP закрылся (часто при unlock), вкладка ещё hidden.
+         * Только мягко будим медиа + повторяем PiP. Renegotiate НЕ делаем — рвёт живой звонок.
+         */
+        function handlePipLostWhileInCall() {
+            if (!isInCall) return;
+            if (pipLostResumeTimer) {
+                clearTimeout(pipLostResumeTimer);
+                pipLostResumeTimer = null;
+            }
+
+            const delays = [0, 100, 300, 700, 1500, 3000, 5500, 9000];
+            let i = 0;
+
+            const tick = async () => {
+                if (!isInCall) return;
+
+                if (document.pictureInPictureElement) {
+                    pipMode = 'video';
+                    updatePipButtonUI(true);
+                    await wakeRemoteAudio();
+                    await softWakeLocalMic();
+                    return;
+                }
+
+                setupCallMediaSession();
+                await wakeRemoteAudio();
+                await softWakeLocalMic();
+
+                const video = document.getElementById('pip-video');
+                if (video) {
+                    const ok = await tryReenterPipNow(video);
+                    if (ok) return;
+                }
+
+                i += 1;
+                if (i < delays.length) {
+                    pipLostResumeTimer = setTimeout(tick, delays[i] - (delays[i - 1] || 0));
+                } else {
+                    // Дальше тихие попытки через schedulePipRestore
+                    schedulePipRestore();
+                    if (targetUser) {
+                        updateStatus('talking', `В разговоре с ${targetUser}`);
+                    }
+                }
+            };
+
+            tick();
+        }
+
+        function scheduleResumeAfterForeground() {
+            if (!isInCall) return;
+            if (resumeDebounceTimer) clearTimeout(resumeDebounceTimer);
+            resumeDebounceTimer = setTimeout(() => {
+                resumeDebounceTimer = null;
+                resumeCallAfterForeground();
+            }, 350);
+        }
+
+        async function getMediaFlowSnapshot() {
+            const result = { outBytes: 0, inBytes: 0, connected: false };
+            if (!peerConnection) return result;
+            try {
+                const state = peerConnection.connectionState;
+                const ice = peerConnection.iceConnectionState;
+                result.connected =
+                    state === 'connected' ||
+                    ice === 'connected' ||
+                    ice === 'completed';
+                const stats = await peerConnection.getStats();
+                stats.forEach(r => {
+                    if (r.type === 'outbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio')) {
+                        result.outBytes = r.bytesSent || 0;
+                    }
+                    if (r.type === 'inbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio')) {
+                        result.inBytes = r.bytesReceived || 0;
+                    }
+                });
+            } catch (_) {}
+            return result;
+        }
+
+        async function softWakeLocalMic() {
+            if (!isInCall || isMicMuted) return;
+            const track = localStream && localStream.getAudioTracks().find(t => t.readyState === 'live');
+            if (track) {
+                track.enabled = true;
+                updateMicIndicator(true);
+                updateMicButtonUI();
+                if (track.muted) {
+                    await ensureLocalMicLive({ force: true });
+                }
+                return;
+            }
+            await ensureLocalMicLive({ force: true });
+        }
+
+        async function resumeCallAfterForeground() {
+            if (!isInCall || resumeInProgress) return;
+            if (document.visibilityState !== 'visible') return;
+
+            resumeInProgress = true;
+            try {
+                setupCallMediaSession();
+                await requestWakeLock();
+                await wakeRemoteAudio();
+                await softWakeLocalMic();
+
+                if (pipDesired && !document.pictureInPictureElement) {
+                    schedulePipRestore();
+                    await openVideoPip().catch(() => false);
+                    await wakeRemoteAudio();
+                    await softWakeLocalMic();
+                }
+
+                // Жёсткий renegotiate только если соединение реально failed
+                const pc = peerConnection;
+                const reallyFailed = pc && (
+                    pc.connectionState === 'failed' ||
+                    pc.iceConnectionState === 'failed'
+                );
+                if (reallyFailed && targetUser) {
+                    try {
+                        await renegotiateAsOfferer();
+                        await wakeRemoteAudio();
+                        await softWakeLocalMic();
+                        if (pipDesired) schedulePipRestore();
+                    } catch (err) {
+                        console.warn('resume renegotiate:', err);
+                    }
+                }
+
+                if (targetUser) {
+                    updateStatus('talking', `В разговоре с ${targetUser}`);
+                }
+            } finally {
+                wasBackgrounded = false;
+                resumeInProgress = false;
+            }
+        }
+
+        window.addEventListener('beforeunload', (e) => {
+            if (isInCall) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+    </script>
+</body>
+</html>
